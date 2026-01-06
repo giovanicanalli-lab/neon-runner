@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Neon Runner — Ranking Semanal</title>
+<style>
+  body{
+    margin:0;
+    min-height:100vh;
+    background: radial-gradient(1200px 800px at 50% 10%, #0b1030, #04040a);
+    color:#eaeaff;
+    font-family: Arial, sans-serif;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+    box-sizing:border-box;
+  }
+  .wrap{ width:min(560px, 96vw); }
+  .card{
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.10);
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: 0 0 26px rgba(120,140,255,.12);
+  }
+  h1{ margin:0 0 8px; font-size: 16px; letter-spacing:.6px; }
+  .muted{ opacity:.8; font-size:12px; }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+
+  .btn{
+    padding:10px 12px;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.08);
+    color:#fff;
+    font-weight:900;
+    cursor:pointer;
+  }
+  .btn:active{ transform: translateY(1px); }
+
+  .list{ margin-top:12px; display:flex; flex-direction:column; gap:8px; }
+  .item{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    padding:10px 12px;
+    border-radius:14px;
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.08);
+  }
+
+  .left{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    min-width: 0;
+  }
+
+  .topline{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    min-width:0;
+  }
+
+  .rank{
+    font-weight:900;
+    opacity:.9;
+    width: 42px;
+    flex: 0 0 auto;
+  }
+
+  .name{
+    font-weight:900;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    max-width: 260px;
+  }
+
+  .meta{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    font-size:11px;
+    opacity:.78;
+  }
+  .meta .chip{
+    padding:2px 8px;
+    border-radius:999px;
+    background: rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.10);
+  }
+
+  .tag{
+    padding:3px 10px;
+    border-radius:999px;
+    background: rgba(255,70,200,.12);
+    border:1px solid rgba(255,70,200,.22);
+    font-weight:900;
+    min-width: 72px;
+    text-align:right;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>RANKING SEMANAL — NEON RUNNER</h1>
+      <div class="muted" id="weekLabel"></div>
+      <div class="muted">Mostrando apenas <b>Top 20</b> desta semana (com dispositivo e data/hora).</div>
+
+      <div class="row">
+        <button class="btn" id="backBtn">Voltar pro jogo</button>
+        <button class="btn" id="refreshBtn">Atualizar</button>
+      </div>
+
+      <div class="list" id="list"></div>
+      <div class="muted" id="status" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getFirestore, collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD19_RBjMBLA2s4gxLRGV-9w3RHGkU5Fqw",
+  authDomain: "neon-runner-d91d5.firebaseapp.com",
+  projectId: "neon-runner-d91d5",
+  storageBucket: "neon-runner-d91d5.firebasestorage.app",
+  messagingSenderId: "140041596750",
+  appId: "1:140041596750:web:81ee2a951260d0ab07381f"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const weekLabel = document.getElementById("weekLabel");
+const listEl = document.getElementById("list");
+const statusEl = document.getElementById("status");
+
+document.getElementById("backBtn").addEventListener("click", ()=> window.location.href = "jogo.html");
+document.getElementById("refreshBtn").addEventListener("click", ()=> load());
+
+function isoWeekId(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  const yyyy = d.getUTCFullYear();
+  return `${yyyy}-W${String(weekNo).padStart(2, "0")}`;
+}
+
+function escapeHTML(s){
+  return String(s).replace(/[&<>"']/g, (m)=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+function fmtWhen(ms){
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return "-";
+  const d = new Date(n);
+  // mostra no fuso do usuário
+  return d.toLocaleString(undefined, {
+    year: "2-digit",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function fmtDevice(s){
+  const d = String(s || "").trim();
+  if (!d) return "-";
+  // deixa curto
+  if (d.length > 14) return d.slice(0, 14);
+  return d;
+}
+
+async function load(){
+  const weekId = isoWeekId(new Date());
+  weekLabel.textContent = `Semana atual: ${weekId}`;
+  statusEl.textContent = "Carregando…";
+  listEl.innerHTML = "";
+
+  try{
+    const ref = collection(db, "leaderboards", weekId, "top");
+    const q = query(ref, orderBy("score", "desc"), limit(20));
+    const snap = await getDocs(q);
+
+    if (snap.empty){
+      listEl.innerHTML = `<div class="muted" style="margin-top:10px">Ainda não tem scores nesta semana.</div>`;
+      statusEl.textContent = "";
+      return;
+    }
+
+    let i = 0;
+    snap.forEach(docu => {
+      i++;
+      const e = docu.data();
+
+      const name = escapeHTML(e.name || "Player");
+      const sc = Number(e.score || 0);
+      const dev = escapeHTML(fmtDevice(e.device));
+      const when = escapeHTML(fmtWhen(e.bestAt));
+
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `
+        <div class="left">
+          <div class="topline">
+            <div class="rank">#${i}</div>
+            <div class="name" title="${name}">${name}</div>
+          </div>
+          <div class="meta">
+            <span class="chip">📱 ${dev}</span>
+            <span class="chip">🕒 ${when}</span>
+          </div>
+        </div>
+        <div class="tag">${sc}</div>
+      `;
+      listEl.appendChild(div);
+    });
+
+    statusEl.textContent = `Exibindo: ${i} (Top 20)`;
+  } catch(err){
+    console.error(err);
+    statusEl.textContent = "Erro ao carregar. Verifique Firestore e regras de leitura.";
+    listEl.innerHTML = `<div class="muted" style="margin-top:10px">Falha ao carregar ranking.</div>`;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

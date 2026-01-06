@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Neon Runner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<style>
+  body {
+    margin: 0;
+    background: #05060a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    color: white;
+    font-family: Arial, sans-serif;
+    touch-action: none;
+  }
+
+  .wrap{
+    position: relative;
+    width: 400px;
+    height: 600px;
+  }
+
+  canvas {
+    width: 400px;
+    height: 600px;
+    background: radial-gradient(circle at top, #0b1030, #04040a);
+    border-radius: 12px;
+    box-shadow: 0 0 20px rgba(0,255,200,.25);
+    display:block;
+    cursor: none;
+    touch-action: none;
+  }
+
+  .hud{
+    position:absolute;
+    left:10px;
+    top:10px;
+    font-weight:700;
+    font-size:14px;
+    text-shadow: 0 0 8px rgba(120,140,255,.25);
+    pointer-events:none;
+  }
+
+  .overlay{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:12px;
+    background: rgba(0,0,0,.55);
+    border-radius:12px;
+    padding: 16px;
+    box-sizing: border-box;
+    text-align:center;
+  }
+
+  .title{
+    font-weight:900;
+    letter-spacing:.6px;
+    opacity:.95;
+    font-size: 16px;
+  }
+
+  .hint{
+    opacity:.85;
+    font-size:12px;
+    line-height:1.25;
+    max-width: 320px;
+    padding: 0 12px;
+  }
+
+  .shipBtn{
+    position: relative;
+    width: 170px;
+    height: 56px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .shipBody{
+    position:absolute;
+    inset:0;
+    border-radius: 28px;
+    background: linear-gradient(90deg, rgba(120,140,255,.9), rgba(0,255,200,.75));
+    box-shadow: 0 0 18px rgba(0,255,200,.25), 0 0 30px rgba(120,140,255,.15);
+    border: 1px solid rgba(255,255,255,.18);
+    overflow:hidden;
+  }
+  .shipBody:before{
+    content:"";
+    position:absolute;
+    left:-30px; top:50%;
+    transform: translateY(-50%);
+    width: 52px; height: 52px;
+    background: rgba(255,255,255,.10);
+    border: 1px solid rgba(255,255,255,.10);
+    border-radius: 16px;
+  }
+  .shipBody:after{
+    content:"";
+    position:absolute;
+    right:-34px; top:50%;
+    transform: translateY(-50%);
+    width: 0; height: 0;
+    border-top: 18px solid transparent;
+    border-bottom: 18px solid transparent;
+    border-left: 42px solid rgba(255,70,200,.75);
+    filter: drop-shadow(0 0 10px rgba(255,70,200,.25));
+  }
+  .shipText{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:900;
+    letter-spacing:.8px;
+    color:#081022;
+    text-transform:uppercase;
+    text-shadow: 0 0 10px rgba(255,255,255,.08);
+  }
+  .shipFlame{
+    position:absolute;
+    left:-18px;
+    top:50%;
+    transform: translateY(-50%);
+    width: 16px; height: 28px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 30% 30%, rgba(255,220,70,.9), rgba(255,70,200,.75));
+    box-shadow: 0 0 16px rgba(255,70,200,.25);
+    opacity:.9;
+  }
+  .shipBtn:active{ transform: translateY(1px); }
+
+  .btnRow{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .btn{
+    padding:10px 12px;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.08);
+    color:#fff;
+    font-weight:900;
+    cursor:pointer;
+  }
+  .btn:active{ transform: translateY(1px); }
+
+  .input{
+    width: min(320px, 92%);
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.16);
+    background: rgba(0,0,0,.25);
+    color:#fff;
+    outline:none;
+    font-weight:700;
+    text-align:center;
+  }
+
+  .muted{ opacity:.82; font-size:12px; }
+  .pill{
+    display:inline-flex;
+    gap:8px;
+    align-items:center;
+    padding:8px 10px;
+    border-radius:999px;
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.12);
+  }
+</style>
+</head>
+
+<body>
+  <div class="wrap">
+    <canvas id="game" width="400" height="600"></canvas>
+
+    <div class="hud">
+      <div class="pill">Score: <span id="scoreTxt">0</span></div>
+      <div class="pill" style="margin-top:6px">Dificuldade: <span id="diffTxt">1.0</span>x</div>
+    </div>
+
+    <!-- Start -->
+    <div id="overlayStart" class="overlay">
+      <div class="title">NEON RUNNER</div>
+      <button id="startBtn" class="shipBtn" aria-label="Start">
+        <div class="shipBody"></div>
+        <div class="shipFlame"></div>
+        <div class="shipText">START</div>
+      </button>
+      <div class="btnRow">
+        <button id="goRankBtn" class="btn">Ver ranking semanal</button>
+      </div>
+      <div class="hint">
+        Celular: arraste o dedo • PC: mouse<br/>
+        Simples, rápido e difícil.
+      </div>
+      <div class="muted" id="authStatus">Conectando…</div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="overlayOver" class="overlay" style="display:none">
+      <div class="title">GAME OVER</div>
+      <div class="pill">Seu score: <b id="finalScore">0</b></div>
+      <div class="muted" id="weekLabel" style="margin-top:6px"></div>
+
+      <input id="nameInput" class="input" type="text" maxlength="14" placeholder="Seu nome (ex.: Canalli)" />
+
+      <div class="btnRow">
+        <button id="saveBtn" class="btn">Salvar score</button>
+        <button id="againBtn" class="btn">Jogar de novo</button>
+        <button id="rankBtn" class="btn">Abrir ranking</button>
+      </div>
+
+      <div class="muted" id="saveStatus"></div>
+      <div class="muted">Ranking online mostra só Top 20.</div>
+    </div>
+  </div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+/* ---------- Firebase Config (seu) ---------- */
+const firebaseConfig = {
+  apiKey: "AIzaSyD19_RBjMBLA2s4gxLRGV-9w3RHGkU5Fqw",
+  authDomain: "neon-runner-d91d5.firebaseapp.com",
+  projectId: "neon-runner-d91d5",
+  storageBucket: "neon-runner-d91d5.firebasestorage.app",
+  messagingSenderId: "140041596750",
+  appId: "1:140041596750:web:81ee2a951260d0ab07381f"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+/* ---------- UI refs ---------- */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const overlayStart = document.getElementById("overlayStart");
+const overlayOver  = document.getElementById("overlayOver");
+
+const startBtn = document.getElementById("startBtn");
+const goRankBtn = document.getElementById("goRankBtn");
+const authStatus = document.getElementById("authStatus");
+
+const scoreTxt = document.getElementById("scoreTxt");
+const diffTxt = document.getElementById("diffTxt");
+
+const finalScoreEl = document.getElementById("finalScore");
+const weekLabel = document.getElementById("weekLabel");
+const nameInput = document.getElementById("nameInput");
+const saveBtn = document.getElementById("saveBtn");
+const againBtn = document.getElementById("againBtn");
+const rankBtn = document.getElementById("rankBtn");
+const saveStatus = document.getElementById("saveStatus");
+
+/* ---------- Week (ISO) ---------- */
+function isoWeekId(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  const yyyy = d.getUTCFullYear();
+  return `${yyyy}-W${String(weekNo).padStart(2, "0")}`;
+}
+function safeName(s){
+  const name = (s || "Player").trim().slice(0,14) || "Player";
+  return name.replace(/[\u0000-\u001F\u007F]/g, "");
+}
+function deviceTag(){
+  const ua = navigator.userAgent || "";
+  if (/Android/i.test(ua)) return "Android";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "iOS";
+  return "Desktop";
+}
+let WEEK_ID = isoWeekId(new Date());
+
+/* ---------- Auth (anon) ---------- */
+let currentUid = null;
+
+async function ensureAuth(){
+  try{
+    await signInAnonymously(auth);
+  } catch(e){
+    // se já estiver logado, ok
+  }
+}
+
+onAuthStateChanged(auth, (user) => {
+  if (user){
+    currentUid = user.uid;
+    authStatus.textContent = "Online ✅";
+  } else {
+    currentUid = null;
+    authStatus.textContent = "Offline (sem login)";
+  }
+});
+
+await ensureAuth();
+
+/* ---------- Game ---------- */
+let player = { x: 200, y: 520, w: 34, h: 34 };
+let obstacles = [];
+let score = 0;
+
+let running = false;
+let startTime = 0;
+
+let spawnTimer = null;
+let loopId = null;
+
+// base
+let baseSpawnMs = 1200;
+let baseSpeed = 3.0;
+let difficulty = 1.0;
+
+function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+function resetGame(){
+  obstacles = [];
+  score = 0;
+  difficulty = 1.0;
+  scoreTxt.textContent = "0";
+  diffTxt.textContent = "1.0";
+}
+
+function spawnObstacle() {
+  const w = 40 + Math.random()*22;
+  const h = 18 + Math.random()*16;
+  obstacles.push({
+    x: Math.random() * (400 - w),
+    y: -55,
+    w,
+    h,
+    speedMul: 0.85 + Math.random()*0.45
+  });
+}
+
+function drawPlayerTriangle() {
+  const cx = player.x;
+  const cy = player.y;
+  const halfW = player.w / 2;
+
+  ctx.save();
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = "rgba(255,70,200,.35)";
+
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - player.h/2);
+  ctx.lineTo(cx - halfW, cy + player.h/2);
+  ctx.lineTo(cx + halfW, cy + player.h/2);
+  ctx.closePath();
+
+  ctx.fillStyle = "rgba(255,70,200,.85)";
+  ctx.fill();
+
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,240,255,.55)";
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - player.h/2 + 6);
+  ctx.lineTo(cx, cy + player.h/2 - 6);
+  ctx.strokeStyle = "rgba(0,255,200,.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawObstacle(o) {
+  ctx.fillStyle = "rgba(0,255,200,.85)";
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = "rgba(0,255,200,.25)";
+  ctx.fillRect(o.x, o.y, o.w, o.h);
+  ctx.shadowBlur = 0;
+}
+
+function getPlayerRect(){
+  return { x: player.x - player.w/2, y: player.y - player.h/2, w: player.w, h: player.h };
+}
+
+function collideRect(a, b){
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+function endRun(){
+  running = false;
+  clearInterval(spawnTimer);
+  spawnTimer = null;
+
+  WEEK_ID = isoWeekId(new Date());
+
+  finalScoreEl.textContent = String(score);
+  weekLabel.textContent = `Semana atual: ${WEEK_ID}`;
+  saveStatus.textContent = "";
+
+  overlayOver.style.display = "flex";
+  overlayStart.style.display = "none";
+
+  setTimeout(()=> { try{ nameInput.focus(); } catch{} }, 50);
+}
+
+function updateDifficulty(){
+  const t = (performance.now() - startTime) / 1000;
+  difficulty = 1 + (t * 0.030);
+  const spawnMs = Math.max(180, Math.floor(baseSpawnMs / (1 + t*0.055)));
+
+  if (spawnTimer && Math.abs(spawnMs - updateDifficulty.lastSpawnMs) > 70){
+    clearInterval(spawnTimer);
+    spawnTimer = setInterval(spawnObstacle, spawnMs);
+    updateDifficulty.lastSpawnMs = spawnMs;
+  }
+  diffTxt.textContent = difficulty.toFixed(1);
+}
+updateDifficulty.lastSpawnMs = baseSpawnMs;
+
+function loop(){
+  if (!running) return;
+
+  ctx.clearRect(0, 0, 400, 600);
+
+  updateDifficulty();
+  const speed = baseSpeed * difficulty;
+
+  drawPlayerTriangle();
+  const pRect = getPlayerRect();
+
+  for (let i = obstacles.length - 1; i >= 0; i--){
+    const o = obstacles[i];
+    o.y += speed * o.speedMul;
+    drawObstacle(o);
+
+    if (collideRect(pRect, o)){
+      endRun();
+      return;
+    }
+    if (o.y > 650) obstacles.splice(i, 1);
+  }
+
+  score += Math.floor(1 * difficulty);
+  scoreTxt.textContent = String(score);
+
+  loopId = requestAnimationFrame(loop);
+}
+
+/* ---------- Controls ---------- */
+document.addEventListener("mousemove", (e) => {
+  if (!running) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  player.x = clamp(mx, player.w/2, 400 - player.w/2);
+});
+
+let touching = false;
+function setPlayerFromClientX(clientX){
+  const rect = canvas.getBoundingClientRect();
+  const x = (clientX - rect.left) * (400 / rect.width);
+  player.x = clamp(x, player.w/2, 400 - player.w/2);
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (!running) return;
+  touching = true;
+  setPlayerFromClientX(e.clientX);
+  e.preventDefault();
+}, { passive:false });
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!running || !touching) return;
+  setPlayerFromClientX(e.clientX);
+  e.preventDefault();
+}, { passive:false });
+
+window.addEventListener("pointerup", () => { touching = false; });
+
+canvas.addEventListener("touchstart", (e)=>e.preventDefault(), {passive:false});
+canvas.addEventListener("touchmove", (e)=>e.preventDefault(), {passive:false});
+
+/* ---------- UI actions ---------- */
+function startGame(){
+  overlayStart.style.display = "none";
+  overlayOver.style.display = "none";
+
+  resetGame();
+  running = true;
+  startTime = performance.now();
+
+  clearInterval(spawnTimer);
+  spawnTimer = setInterval(spawnObstacle, baseSpawnMs);
+  updateDifficulty.lastSpawnMs = baseSpawnMs;
+
+  cancelAnimationFrame(loopId);
+  loop();
+}
+
+startBtn.addEventListener("click", startGame);
+againBtn.addEventListener("click", startGame);
+
+goRankBtn.addEventListener("click", () => window.location.href = "ranking.html");
+rankBtn.addEventListener("click", () => window.location.href = "ranking.html");
+
+/* ---------- Save score ONLINE ---------- */
+saveBtn.addEventListener("click", async () => {
+  try{
+    saveBtn.disabled = true;
+    saveStatus.textContent = "Enviando…";
+
+    if (!auth.currentUser) await ensureAuth();
+    if (!auth.currentUser) throw new Error("Sem login");
+
+    const uid = auth.currentUser.uid;
+    const weekId = isoWeekId(new Date());
+
+    const payload = {
+      name: safeName(nameInput.value),
+      score: score|0,
+      bestAt: Date.now(),            // client time (ok)
+      device: deviceTag()
+    };
+
+    const ref = doc(db, "leaderboards", weekId, "top", uid);
+    await setDoc(ref, payload, { merge: true });
+
+    saveStatus.textContent = "Enviado ✅ (se for melhor que o anterior, sobe no ranking)";
+    saveBtn.textContent = "Salvo ✅";
+    setTimeout(()=> saveBtn.textContent = "Salvar score", 900);
+
+  } catch(e){
+    console.error(e);
+    saveStatus.textContent = "Falhou ao enviar. Verifique se Auth Anônimo e Rules estão ok.";
+    alert("Falhou ao salvar score. Veja Firestore Rules e Auth Anônimo.");
+  } finally {
+    saveBtn.disabled = false;
+  }
+});
+
+// render inicial
+ctx.fillStyle = "#04040a";
+ctx.fillRect(0,0,400,600);
+overlayStart.style.display = "flex";
+</script>
+</body>
+</html>
